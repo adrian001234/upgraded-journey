@@ -4,23 +4,31 @@ Tiny Lawn Tales - Video Generation Stage (resumable, one shot at a time)
 Finds the oldest 'narrated' row in video_pipeline and renders its shots one
 by one with Agnes Video 2.5 Flash, saving progress after every shot.
 
-- Model: agnes-video-2.5-flash (Agnes retired agnes-video-v2.0 on 2026-09-25).
-  720P only, 4 to 12 seconds per shot, asynchronous: create a task with
-  POST /v1/videos, then poll GET /agnesapi?video_id=...&model_name=...
+- Model: agnes-video-2.5-flash (agnes-video-v2.0 was removed from Agnes's
+  model list; do not use it). 720P only, 4 to 12 seconds per shot,
+  asynchronous: create a task with POST /v1/videos, then poll
+  GET /agnesapi?video_id=...&model_name=...
+  Never use the paid model agnes-video-2.5 (it answers 403 on a zero balance).
 - Pacing: Agnes allows 1 request per minute on this account, so submissions
   are spaced AGNES_MIN_SECONDS_BETWEEN_SUBMITS apart.
 - Character reference: if CHARACTER_REFERENCE_URL and CHARACTER_REFERENCE_NAME
   are both set, any shot whose text contains the character name is rendered in
   Agnes "reference" mode with the character picture, so she looks the same in
   every clip. Other shots are rendered text-only.
-- Queue full: when Agnes answers 503 video_queue_full, the code waits
+- Busy Agnes: Agnes answers 503 (with or without the words video_queue_full)
+  or 429 when it is busy. Both mean "try again later". The code waits
   AGNES_QUEUE_FULL_WAIT_SECONDS and tries again, up to
-  AGNES_QUEUE_FULL_MAX_ATTEMPTS times in one run. If the queue is still full,
-  the run stops and the row stays 'narrated' WITHOUT using up a retry, so the
-  next scheduled run tries again.
-- Retries: other transient errors (429, other 5xx) are retried with backoff. A
-  shot that keeps failing is retried across runs (shot_retry_count), then the
-  row is marked 'failed'. A content-policy rejection fails the row immediately.
+  AGNES_QUEUE_FULL_MAX_ATTEMPTS times in one run. If Agnes is still busy, the
+  run stops and the row stays 'narrated' WITHOUT using up a retry, so the next
+  scheduled run tries again. Exception: a 503 that says model_not_found means
+  Agnes removed the model; that is a real failure and is reported at once.
+- Polling: right after a task is created, Agnes may answer 404 for a while
+  (the task is not visible yet). That is normal and is waited out. Network
+  hiccups while polling are waited out too.
+- Retries: other transient errors (other 5xx, network errors) are retried with
+  backoff. A shot that keeps failing is retried across runs
+  (shot_retry_count), then the row is marked 'failed'. A content-policy
+  rejection fails the row immediately.
 - Resume: video_urls holds finished clips. Before rendering, recorded clip
   URLs are checked and any dead link is re-rendered.
 """
@@ -47,10 +55,13 @@ ASPECT_RATIO = "16:9"
 MIN_SHOT_SECONDS = 4
 MAX_SHOT_SECONDS = 12
 
-POLL_MAX_WAIT = 900
+# Agnes can take 10+ minutes to even show a new task at busy times, then up to
+# 15 minutes of rendering, so wait up to 25 minutes per shot.
+POLL_MAX_WAIT = 1500
 POLL_INTERVAL = 10
 
 AGNES_RETRYABLE_CODES = {429, 500, 502, 503, 504}
+AGNES_BUSY_CODES = {429, 503}
 AGNES_MAX_RETRIES = 4
 
 AGNES_QUEUE_FULL_WAIT_SECONDS = 65
@@ -107,10 +118,16 @@ def seconds_for_duration(duration_seconds):
 
 
 def submit_agnes_task(prompt, duration_seconds, image_url=None):
-    """Create an Agnes video task and return its video_id. Retries 429/5xx
-    with backoff. A content-policy rejection (400) raises immediately. A full
-    queue (503 video_queue_full) waits and retries without using up the normal
-    retries, and raises QueueFull if it stays full."""
+    """Create an Agnes video task and return its video_id.
+
+    - Content-policy rejection (400): raises ContentPolicyRejection at once.
+    - Agnes busy (429, or ANY 503 except model_not_found): waits and tries
+      again without using up the normal retries; raises QueueFull if Agnes
+      stays busy for AGNES_QUEUE_FULL_MAX_ATTEMPTS tries.
+    - 503 model_not_found: Agnes removed the model, raises RuntimeError at once.
+    - 401 / 403: raises RuntimeError with a plain explanation.
+    - Other 5xx and network errors: retried with backoff.
+    """
     payload = {
         "model": AGNES_MODEL,
         "prompt": prompt,
@@ -131,7 +148,7 @@ def submit_agnes_task(prompt, duration_seconds, image_url=None):
 
     last_error_text = None
     attempt = 0
-    queue_full_count = 0
+    busy_count = 0
     while attempt < AGNES_MAX_RETRIES:
         req = urllib.request.Request(AGNES_SUBMIT_URL, data=body, method="POST", headers=AGNES_HEADERS)
         try:
@@ -141,14 +158,29 @@ def submit_agnes_task(prompt, duration_seconds, image_url=None):
             error_body = e.read().decode(errors="replace")[:500]
             if e.code == 400 and "content_policy_violation" in error_body:
                 raise ContentPolicyRejection(error_body)
-            if e.code == 503 and "video_queue_full" in error_body:
-                queue_full_count += 1
-                if queue_full_count >= AGNES_QUEUE_FULL_MAX_ATTEMPTS:
+            if e.code == 503 and "model_not_found" in error_body:
+                raise RuntimeError(
+                    f"Agnes says the model {AGNES_MODEL} has no available channel (model_not_found). "
+                    f"This is not a busy queue. Agnes body: {error_body}"
+                ) from e
+            if e.code in AGNES_BUSY_CODES:
+                busy_count += 1
+                if busy_count >= AGNES_QUEUE_FULL_MAX_ATTEMPTS:
                     raise QueueFull(error_body)
-                print(f"Agnes video queue is full (try {queue_full_count}/{AGNES_QUEUE_FULL_MAX_ATTEMPTS}). "
-                      f"Waiting {AGNES_QUEUE_FULL_WAIT_SECONDS}s before trying again...")
+                print(f"Agnes is busy (HTTP {e.code}, try {busy_count}/{AGNES_QUEUE_FULL_MAX_ATTEMPTS}): "
+                      f"{error_body[:200]!r}. Waiting {AGNES_QUEUE_FULL_WAIT_SECONDS}s before trying again...")
                 time.sleep(AGNES_QUEUE_FULL_WAIT_SECONDS)
                 continue
+            if e.code == 401:
+                raise RuntimeError(
+                    f"Agnes rejected the key (HTTP 401). The AGNES_API_KEY secret is wrong, expired, "
+                    f"or was made on a different Agnes site. Agnes body: {error_body}"
+                ) from e
+            if e.code == 403:
+                raise RuntimeError(
+                    f"Agnes refused the request (HTTP 403), usually because the paid model was used "
+                    f"or the balance is zero. Agnes body: {error_body}"
+                ) from e
             if e.code in AGNES_RETRYABLE_CODES:
                 attempt += 1
                 last_error_text = f"HTTP {e.code}: {error_body}"
@@ -158,6 +190,14 @@ def submit_agnes_task(prompt, duration_seconds, image_url=None):
                 time.sleep(wait)
                 continue
             raise RuntimeError(f"Agnes submit HTTP {e.code}: {error_body}") from e
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            attempt += 1
+            last_error_text = f"network or reply error: {e!r}"
+            wait = 20 * attempt
+            print(f"Agnes submit network error (attempt {attempt}/{AGNES_MAX_RETRIES}): {e!r}")
+            print(f"Retrying in {wait}s...")
+            time.sleep(wait)
+            continue
 
         video_id = data.get("video_id") or data.get("id")
         if not video_id:
@@ -167,7 +207,27 @@ def submit_agnes_task(prompt, duration_seconds, image_url=None):
     raise RuntimeError(f"Agnes submit still failing after {AGNES_MAX_RETRIES} attempts: {last_error_text}")
 
 
+def _extract_video_url(data):
+    """Find the finished video link in an Agnes reply."""
+    for key in ("url", "video_url"):
+        val = data.get(key)
+        if isinstance(val, str) and val.startswith("http"):
+            return val
+    meta = data.get("metadata")
+    if isinstance(meta, dict):
+        val = meta.get("url")
+        if isinstance(val, str) and val.startswith("http"):
+            return val
+    return None
+
+
 def poll_agnes_task(video_id):
+    """Wait for a task to finish and return the video link.
+
+    - 404 means the task is not visible yet: normal, keep waiting.
+    - Network hiccups and unreadable replies: keep waiting.
+    - Agnes reports a failed render with HTTP 200 and status 'failed'.
+    """
     waited = 0
     url = f"{AGNES_POLL_URL}?video_id={video_id}&model_name={AGNES_MODEL}"
     while waited < POLL_MAX_WAIT:
@@ -179,18 +239,29 @@ def poll_agnes_task(video_id):
             error_body = e.read().decode(errors="replace")[:500]
             if e.code == 400 and "content_policy_violation" in error_body:
                 raise ContentPolicyRejection(error_body)
+            if e.code == 404:
+                if waited % 60 < POLL_INTERVAL:
+                    print(f"Agnes task {video_id} is not visible yet (HTTP 404), still waiting "
+                          f"({waited}s so far): {error_body[:150]!r}")
+                time.sleep(POLL_INTERVAL)
+                waited += POLL_INTERVAL
+                continue
             if e.code in AGNES_RETRYABLE_CODES:
                 print(f"Agnes poll transient error {e.code}, will retry within the same poll loop: {error_body}")
                 time.sleep(POLL_INTERVAL)
                 waited += POLL_INTERVAL
                 continue
             raise RuntimeError(f"Agnes poll HTTP {e.code}: {error_body}") from e
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            print(f"Agnes poll network or reply error, will retry within the same poll loop: {e!r}")
+            time.sleep(POLL_INTERVAL)
+            waited += POLL_INTERVAL
+            continue
         status = data.get("status")
         if status == "completed":
-            for key in ("url", "video_url"):
-                val = data.get(key)
-                if isinstance(val, str) and val.startswith("http"):
-                    return val
+            found = _extract_video_url(data)
+            if found:
+                return found
             raise RuntimeError(f"Agnes completed but no video URL found: {data}")
         if status == "failed":
             raise RuntimeError(f"Agnes generation failed: {data}")
@@ -345,7 +416,7 @@ def render_one_shot():
         )
         return False
     except QueueFull as e:
-        print(f"Row {row_id}: Agnes video queue is still full after {AGNES_QUEUE_FULL_MAX_ATTEMPTS} tries. "
+        print(f"Row {row_id}: Agnes is still busy after {AGNES_QUEUE_FULL_MAX_ATTEMPTS} tries. "
               f"The row stays 'narrated' and no retry was used up. The next scheduled run will try again. {e}")
         return False
     except Exception as e:
