@@ -1,0 +1,60 @@
+YT token scopes: https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly
+YT CHANNEL: Tiny Lawn Tales @tinylawntales UCQYofGYqz8PqdRmIy8IBnqA
+Supabase address: found
+Reference picture: ok
+Clip mode: reference
+try 1 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227030657615008
+try 2 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227030802837454
+try 3 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227030908554190
+try 4 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227031013283607
+try 5 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227031118508076
+try 6 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227031223774734
+try 7 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227031329510393
+try 8 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227031435240086
+try 9 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227031540455991
+try 10 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227031646186472
+try 11 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227031751462772
+try 12 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227031856687269
+try 13 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227032001901049
+try 14 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227032107126307
+try 15 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227032212348010
+try 16 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227032317629621
+try 17 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227032422852416
+try 18 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227032528767527
+try 19 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227032633306249
+try 20 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227032738525227
+try 21 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227032843813401
+try 22 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227032949321099
+try 23 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227033054255780
+try 24 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227033159474969
+try 25 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227033304699311
+try 26 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227033409964121
+try 27 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227033515189057
+try 28 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227033620411243
+try 29 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227033725630096
+try 30 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227033830853410
+try 31 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227033936141887
+try 32 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227034041359980
+try 33 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227034146580294
+try 34 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227034251799506
+try 35 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227034357150189
+try 36 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227034502295233
+try 37 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227034607516560
+try 38 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227034712733206
+try 39 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227034817951130
+try 40 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227034923171623
+try 41 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227035028437662
+try 42 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227035133657370
+try 43 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227035238878282
+try 44 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227035344926170
+try 45 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227035449314187
+try 46 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227035554584573
+try 47 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227035659803632
+try 48 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227035805264357
+try 49 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227035910254664
+try 50 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227040015477538
+try 51 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227040120756169
+try 52 busy: HTTP 503 {"code":"video_queue_full","message":"video queue is full, please retry later (request id: 20261227040225971696
+Agnes accepted the task: task_N1x31JPAa7fXB5cE7RqlJnSPZz5Ycd0R
+CLIP URL: https://platform-outputs.agnes-ai.space/videos/agnes-video-2.5/task_N1x31JPAa7fXB5cE7RqlJnSPZz5Ycd0R.mp4
+CLIP SAVED
