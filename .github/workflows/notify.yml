@@ -1,0 +1,17 @@
+name: Tell Zia
+on:
+  workflow_run:
+    workflows: ["Agnes Quick Test"]
+    types: [completed]
+permissions:
+  issues: write
+jobs:
+  tell:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "Short run finished: $RESULT" \
+            --body "@aliwaziri10 open https://github.com/$GITHUB_REPOSITORY/blob/test-clips/mimsi_strawberry_short.mp4 (if the result is failure, re-run the job)."
