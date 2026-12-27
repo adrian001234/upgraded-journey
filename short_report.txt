@@ -1,2 +1,3 @@
 shot 1 accepted
 shot 1 saved
+stopped at shot 2; run again to continue
