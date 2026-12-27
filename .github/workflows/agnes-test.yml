@@ -7,141 +7,149 @@ on:
 permissions:
   contents: write
 jobs:
-  agnes-test:
+  short:
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 355
     steps:
-      - uses: actions/checkout@v4
-      - name: Channel check and test clip
+      - name: Make the strawberry Short
         env:
-          AGNES_API_KEY: ${{ secrets.AGNES_API_KEY }}
-          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
-          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          REF_URL: ${{ vars.CHARACTER_REFERENCE_URL }}
+          KEY: ${{ secrets.AGNES_API_KEY }}
+          REF: ${{ vars.CHARACTER_REFERENCE_URL }}
+          REPO: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
         run: |
-          mkdir -p out
-          cat > test.py <<'PY'
-          import json, os, socket, time, urllib.request, urllib.error, urllib.parse
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          cat > make.py <<'PY'
+          import json, math, os, random, struct, subprocess, time, urllib.request, urllib.error, wave
+          MODEL, START = "agnes-video-2.5-flash", time.time()
+          H = {"Authorization": "Bearer " + os.environ["KEY"], "Content-Type": "application/json"}
+          WHO = ("Use the character in <Picture 1>, keeping her appearance exactly the same. Mimsi the snail, "
+                 "soft tan body, two eyestalks with big brown eyes, bright orange shell with one cream swirl. ")
+          STYLE = (" Vertical photoreal 3D cartoon, sunny green lawn, bright colors, steady camera, one shot, "
+                   "fast lively cartoon movement from the first moment. No text, no humans.")
+          SHOTS = [
+              "Close-up, her face fills the frame. A giant shiny red strawberry crashes down right beside her and she bounces high into the air, eyes popping wide.",
+              "Close-up. She takes a big bite of the giant red strawberry, juice squirts all over her face, she blinks and then grins happily.",
+              "A small round brown sparrow swoops in and lifts the giant strawberry off the ground while Mimsi clings to it, dangling and swinging, eyes wide.",
+              "Mimsi drops and lands softly on the grass, a strawberry slice plops onto her head like a hat, she looks into the camera and gives a big happy grin."]
 
-          def log(*a):
-              line = " ".join(str(x) for x in a)
-              print(line, flush=True)
-              open("out/report.txt", "a").write(line + "\n")
+          def sh(*a):
+              return subprocess.run(a, check=True)
 
-          def call(url, data=None, headers=None, timeout=60):
-              req = urllib.request.Request(url, data=data, headers=headers or {})
-              with urllib.request.urlopen(req, timeout=timeout) as r:
+          def git(*a):
+              return subprocess.run(["git", "-C", "out"] + list(a))
+
+          if subprocess.run(["git", "clone", "-q", "-b", "test-clips", os.environ["REPO"], "out"]).returncode:
+              os.makedirs("out")
+              git("init", "-q", "-b", "test-clips")
+              git("remote", "add", "origin", os.environ["REPO"])
+
+          def save(msg):
+              git("add", "-A")
+              git("-c", "user.name=ci", "-c", "user.email=ci@users.noreply.github.com", "commit", "-qm", msg)
+              git("push", "-q", "origin", "test-clips")
+
+          def log(text):
+              print(text, flush=True)
+              with open("out/short_report.txt", "a") as f:
+                  f.write(text + "\n")
+
+          def get(url, data=None, headers={}):
+              with urllib.request.urlopen(urllib.request.Request(url, data, headers), timeout=300) as r:
                   return r.read()
 
-          def why(e):
-              if isinstance(e, urllib.error.HTTPError):
-                  return "HTTP %s %s" % (e.code, e.read().decode(errors="replace")[:300])
-              return repr(e)
-
-          # 1. Which YouTube channel does the upload token belong to?
-          try:
-              form = urllib.parse.urlencode({
-                  "client_id": os.environ["YT_CLIENT_ID"],
-                  "client_secret": os.environ["YT_CLIENT_SECRET"],
-                  "refresh_token": os.environ["YT_REFRESH_TOKEN"],
-                  "grant_type": "refresh_token"}).encode()
-              token = json.loads(call("https://oauth2.googleapis.com/token", form))
-              log("YT token scopes:", token.get("scope"))
-              data = json.loads(call(
-                  "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true",
-                  headers={"Authorization": "Bearer " + token["access_token"]}))
-              for c in data.get("items", []):
-                  log("YT CHANNEL:", c["snippet"]["title"], c["snippet"].get("customUrl"), c["id"])
-              if not data.get("items"):
-                  log("YT CHANNEL: none returned")
-          except Exception as e:
-              log("YT check failed:", why(e))
-
-          # 2. Are Supabase and the character picture reachable?
-          try:
-              socket.gethostbyname(urllib.parse.urlparse(os.environ.get("SUPABASE_URL", "")).netloc)
-              log("Supabase address: found")
-          except Exception as e:
-              log("Supabase address: NOT found", repr(e))
-          ref = os.environ.get("REF_URL", "").strip()
-          if ref:
-              try:
-                  picture = call(ref)
-                  open("out/reference.png", "wb").write(picture)
-                  log("Reference picture: ok")
-              except Exception as e:
-                  log("Reference picture: unreachable", why(e))
-                  ref = ""
-          else:
-              log("Reference picture: variable empty")
-
-          # 3. One 6 second minimal-movement clip
-          MODEL = "agnes-video-2.5-flash"
-          H = {"Authorization": "Bearer " + os.environ["AGNES_API_KEY"], "Content-Type": "application/json"}
-          prompt = (
-              "Mimsi the snail, a small cute garden snail with a friendly happy face, soft pale tan-yellow body, "
-              "two short eyestalks each with one big round shiny brown eye, a small smiling mouth, and a smooth "
-              "bright orange spiral shell with one cream swirl line. She rests on a sunny lawn next to a huge golden "
-              "cookie crumb bigger than she is. Photoreal 3D macro world, shallow depth of field. "
-              "Locked-off static camera at snail eye level, no zoom, no pan, no cuts. Very minimal movement: "
-              "she stays in place, her two eyestalks slowly rise and turn toward the crumb, she blinks once, "
-              "then holds still. Grass barely sways. No text, no humans.")
-          payload = {"model": MODEL, "prompt": prompt, "mode": "text", "seconds": "6",
-                     "size": "720P", "aspect_ratio": "16:9", "n": 1}
-          if ref:
-              payload["mode"] = "reference"
-              payload["images"] = [ref]
-              payload["prompt"] = ("Use the character in <Picture 1> as reference, keeping her appearance "
-                                   "exactly the same. " + prompt)
-          log("Clip mode:", payload["mode"])
-
-          vid = None
-          for n in range(55):
-              try:
-                  d = json.loads(call("https://apihub.agnes-ai.com/v1/videos", json.dumps(payload).encode(), H))
-                  vid = d.get("video_id") or d.get("id")
-                  log("Agnes accepted the task:", vid)
-                  break
-              except urllib.error.HTTPError as e:
-                  msg = why(e)
-                  if e.code in (429, 500, 502, 503, 504) and "model_not_found" not in msg:
-                      log("try", n + 1, "busy:", msg[:120])
-                      time.sleep(65)
-                      continue
-                  log("Agnes refused:", msg)
-                  break
-              except Exception as e:
-                  log("try", n + 1, "network:", repr(e))
+          def render(n, action):
+              body = json.dumps({"model": MODEL, "prompt": WHO + action + STYLE, "mode": "reference",
+                                 "images": [os.environ["REF"]], "seconds": "5", "size": "720P",
+                                 "aspect_ratio": "9:16", "n": 1}).encode()
+              fails = 0
+              while time.time() - START < 19500 and fails < 3:
+                  try:
+                      d = json.loads(get("https://apihub.agnes-ai.com/v1/videos", body, H))
+                      vid = d.get("video_id") or d.get("id")
+                      log("shot %d accepted" % n)
+                      for _ in range(150):
+                          time.sleep(10)
+                          try:
+                              d = json.loads(get("https://apihub.agnes-ai.com/agnesapi?video_id=%s&model_name=%s" % (vid, MODEL), None, H))
+                              if d.get("status") == "completed":
+                                  url = d.get("url") or d.get("video_url") or d["metadata"]["url"]
+                                  clip = get(url)
+                                  open("out/s%d.mp4" % n, "wb").write(clip)
+                                  return True
+                              if d.get("status") == "failed":
+                                  break
+                          except Exception as e:
+                              print("poll", e)
+                      fails += 1
+                      log("shot %d render failed" % n)
+                  except urllib.error.HTTPError as e:
+                      msg = e.read().decode(errors="replace")[:200]
+                      if e.code not in (429, 500, 502, 503, 504) or "model_not_found" in msg:
+                          log("refused %d %s" % (e.code, msg))
+                          return False
+                      print("busy", e.code, flush=True)
+                  except Exception as e:
+                      print("network", e)
                   time.sleep(65)
+              return False
 
-          waited = 0
-          while vid and waited < 1500:
-              try:
-                  d = json.loads(call("https://apihub.agnes-ai.com/agnesapi?video_id=%s&model_name=%s" % (vid, MODEL), headers=H))
-                  if d.get("status") == "completed":
-                      url = d.get("url") or d.get("video_url") or (d.get("metadata") or {}).get("url")
-                      log("CLIP URL:", url)
-                      clip = call(url, timeout=300)
-                      open("out/test_clip.mp4", "wb").write(clip)
-                      log("CLIP SAVED")
-                      break
-                  if d.get("status") == "failed":
-                      log("Render failed:", json.dumps(d)[:400])
-                      break
-              except Exception as e:
-                  log("poll:", why(e)[:150])
-              time.sleep(10)
-              waited += 10
+          for n, action in enumerate(SHOTS, 1):
+              if os.path.exists("out/s%d.mp4" % n):
+                  continue
+              if not render(n, action):
+                  log("stopped at shot %d; run again to continue" % n)
+                  save("partial")
+                  raise SystemExit(1)
+              log("shot %d saved" % n)
+              save("shot %d" % n)
+
+          # sound: bouncy tune plus effects
+          SR, LEN = 44100, 18.0
+          buf = [0.0] * int(SR * LEN)
+
+          def tone(t, f0, f1, dur, gain, decay=9.0):
+              ph, start = 0.0, int(t * SR)
+              for i in range(int(dur * SR)):
+                  x = i / SR
+                  ph += 2 * math.pi * f0 * (f1 / f0) ** (x / dur) / SR
+                  if start + i < len(buf):
+                      env = min(x / 0.008, 1) * math.exp(-x * decay / 3) * min((dur - x) / 0.02, 1)
+                      buf[start + i] += gain * env * (math.sin(ph) + 0.3 * math.sin(2 * ph))
+
+          notes = [523, 659, 784, 659, 587, 698, 880, 698]
+          for k in range(int(LEN / 0.3)):
+              tone(k * 0.3, notes[k % 8], notes[k % 8], 0.3, 0.12)
+              if k % 2 == 0:
+                  tone(k * 0.3, [131, 196, 175, 196][k // 2 % 4], 131, 0.5, 0.18)
+          tone(0.3, 1600, 200, 0.5, 0.4, 3)
+          tone(0.8, 140, 60, 0.4, 0.8)
+          tone(1.1, 300, 900, 0.5, 0.35, 3)
+          for i in range(12):
+              tone(5.6 + i * 0.05, random.uniform(300, 900), 100, 0.12, 0.25)
+          tone(7.4, 600, 1200, 0.4, 0.35, 3)
+          for t in (9.2, 9.45, 10.4, 10.65):
+              tone(t, 2600, 3600, 0.15, 0.3)
+          tone(11.2, 400, 900, 1.0, 0.25, 2)
+          tone(13.8, 900, 150, 0.7, 0.35, 2)
+          tone(14.7, 180, 500, 0.4, 0.5, 4)
+          for i, f in enumerate([784, 988, 1175, 1568]):
+              tone(16.4 + i * 0.15, f, f, 0.5, 0.3, 4)
+          peak = max(abs(v) for v in buf)
+          with wave.open("s.wav", "wb") as w:
+              w.setnchannels(1)
+              w.setsampwidth(2)
+              w.setframerate(SR)
+              w.writeframes(b"".join(struct.pack("<h", int(v / peak * 26000)) for v in buf))
+
+          cmd, chain = ["ffmpeg", "-v", "error", "-y"], ""
+          for n in range(1, 5):
+              cmd += ["-i", "out/s%d.mp4" % n]
+              chain += ("[%d:v]trim=0:4.5,setpts=PTS-STARTPTS,scale=720:1280:force_original_aspect_ratio=increase,"
+                        "crop=720:1280,fps=24,setsar=1[v%d];" % (n - 1, n))
+          sh(*cmd, "-i", "s.wav", "-filter_complex", chain + "[v1][v2][v3][v4]concat=n=4:v=1:a=0[v]",
+             "-map", "[v]", "-map", "4:a", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+             "-shortest", "out/mimsi_strawberry_short.mp4")
+          log("SHORT READY")
+          save("short ready")
           PY
-          python -u test.py
-      - name: Save results to the test-clips branch
-        if: always()
-        run: |
-          cd out
-          git init -q
-          git checkout -q -b test-clips
-          git add -A
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "test result"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" test-clips
+          python -u make.py
